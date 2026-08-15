@@ -177,13 +177,28 @@ def build_semantic_context():
     context = []
 
     for category, terms in BUSINESS_TERMINOLOGY.items():
+
         context.append(f"{category.upper()}:")
 
+        # Handle categories where the value is directly a definition
+        if all(isinstance(value,str) for value in terms.values()):
+            for key,value in terms.items():
+                context.append(f"- {key}: {value}")
+
+            context.append("")
+            continue
+
+        # Handle normal categories
+        # category -> term -> definition 
         for term, definition in terms.items():
+
             context.append(f"- {term}:")
 
-            for key, value in definition.items():
-                context.append(f"    {key}: {value}")
+            if isinstance(definition, dict):
+                for key,value in definition.items():
+                    context.append(f"    {key}: {value}")
+            else:
+                context.append(f"    meaning: {definition}")
 
             context.append("")
 
@@ -251,9 +266,29 @@ BUSINESS SEMANTIC RULES:
 19. When a business term requires a specific filter,
     include that filter in the SQL query.
 
-20. When multiple business conditions are specified for
-    a business term, apply all of the relevant conditions
-    in the generated SQL query.
+20. When multiple business terms or conditions appear
+    in the same user question, identify and apply ALL
+    relevant semantic mappings together.
+
+21. Do not replace one semantic condition with another.
+    Preserve every explicitly stated condition from the
+    user's question.
+
+22. When multiple conditions apply to the same query,
+    combine them using the appropriate SQL AND/OR logic.
+
+23. When the user specifies a numeric condition such as
+    above, below, greater than, less than, at least, or
+    at most, preserve the condition using the appropriate
+    SQL comparison operator and do not omit the condition.
+
+24. When the user specifies a date, month, year, or date
+    range, apply the corresponding date filter to the
+    appropriate date column.
+
+25. Before generating the final SQL query, verify that
+    every explicit business condition in the user's
+    question has been represented in the SQL query.
 
 SECURITY RULES:
 
