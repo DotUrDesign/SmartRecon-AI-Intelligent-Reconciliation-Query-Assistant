@@ -73,7 +73,8 @@ BUSINESS_TERMINOLOGY = {
         "mismatch_amount": {
             "table": "reconciliation_matches",
             "column": "difference_amount",
-            "meaning": "The difference between the bank and ledger transaction amounts."
+            "meaning": "The monetary difference between the bank and ledger transaction amounts for amount mismatches.",
+            "business_rule": "Use only records where match_status = 'AMOUNT_MISMATCH'."
         },
         "matched_amount": {
             "table": "reconciliation_matches",

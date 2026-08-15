@@ -20,6 +20,21 @@
     │              │       Fixed                  │                 │
     └──────────────┴──────────────────────────────┴─────────────────┘
 
+    
+    Previously Qwen received:
+    QUESTION
+    +
+    DATABASE SCHEMA
+
+    
+    Now it receives:
+    QUESTION
+    +
+    DATABASE SCHEMA
+    +
+    SMARTRECON BUSINESS TERMINOLOGY
+
+
 """
 
 
@@ -36,6 +51,7 @@ from result_processor import generate_analysis_response
 from sql_executor import execute_sql
 from sql_validator import validate_sql
 from retrieval_handler import get_page
+from semantic_layer.terminology import BUSINESS_TERMINOLOGY
 
 from llm import llm
 
@@ -60,6 +76,123 @@ mysql_uri = (
 db = SQLDatabase.from_uri(mysql_uri, sample_rows_in_table_info = 2)
 
 
+# Adding the build_semantic_context() method
+# def build_semantic_context():
+#     return """
+# BUSINESS TERMINOLOGY AND SEMANTIC MAPPINGS:
+
+# RECONCILIATION STATUS:
+
+# - Matched:
+#   reconciliation_matches.match_status = 'MATCHED'
+#   Meaning: Bank and ledger transactions were successfully reconciled.
+
+# - Bank-only:
+#   reconciliation_matches.match_status = 'BANK_ONLY'
+#   Meaning: Transaction exists on the bank side but does not have a matching ledger transaction.
+
+# - Ledger-only:
+#   reconciliation_matches.match_status = 'LEDGER_ONLY'
+#   Meaning: Transaction exists on the ledger side but does not have a matching bank transaction.
+
+# - Amount mismatch:
+#   reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+#   Meaning: Bank and ledger transactions are matched but their amounts are different.
+
+# - Date mismatch:
+#   reconciliation_matches.match_status = 'DATE_MISMATCH'
+#   Meaning: Bank and ledger transactions are matched but their transaction dates are different.
+
+
+# TRANSACTION TERMINOLOGY:
+
+# - Bank transaction:
+#   Table: bank_transactions
+
+# - Ledger transaction:
+#   Table: ledger_transactions
+
+# - Credit:
+#   bank_transactions.transaction_type = 'CREDIT'
+#   ledger_transactions.debit_credit = 'CREDIT'
+
+# - Debit:
+#   bank_transactions.transaction_type = 'DEBIT'
+#   ledger_transactions.debit_credit = 'DEBIT'
+
+# - Transaction amount:
+#   bank_transactions.amount
+#   ledger_transactions.amount
+
+
+# BUSINESS ENTITIES:
+
+# - Client:
+#   Table: clients
+#   Key: client_id
+#   Name: client_name
+
+# - Bank account:
+#   Table: bank_accounts
+#   Key: account_id
+#   Client relationship: bank_accounts.client_id = clients.client_id
+
+# - Bank:
+#   Table: bank_accounts
+#   Column: bank_name
+
+# - Branch:
+#   Table: bank_accounts
+#   Column: branch_name
+
+
+# RECONCILIATION TERMS:
+
+# - Mismatch amount:
+#   reconciliation_matches.difference_amount
+
+# - Matched amount:
+#   reconciliation_matches.matched_amount
+
+# - Reconciliation date:
+#   reconciliation_matches.reconciliation_date
+
+# - Match type:
+#   reconciliation_matches.match_type
+
+
+# CONFIGURATION TERMS:
+
+# - Reconciliation type:
+#   reconciliation_config.recon_type
+
+# - Reconciliation frequency:
+#   reconciliation_config.recon_frequency
+
+# - Tolerance amount:
+#   reconciliation_config.tolerance_amount
+# """
+
+def build_semantic_context():
+    context = []
+
+    for category, terms in BUSINESS_TERMINOLOGY.items():
+        context.append(f"{category.upper()}:")
+
+        for term, definition in terms.items():
+            context.append(f"- {term}:")
+
+            for key, value in definition.items():
+                context.append(f"    {key}: {value}")
+
+            context.append("")
+
+        context.append("")
+
+    return "\n".join(context)
+
+
+
 # Sql prompt generation 
 prompt = PromptTemplate.from_template("""
 You are an expert MySQL SQL developer working with
@@ -71,6 +204,10 @@ question into a valid MySQL SQL query.
 Database schema:
 
 {schema}
+
+Business terminology and semantic mappings:
+
+{semantic_context}
 
 Rules:
 
@@ -89,6 +226,34 @@ Rules:
     and JOIN clauses.
 12. Limit results when the user explicitly asks for
     top, highest, lowest, or similar rankings.
+
+BUSINESS SEMANTIC RULES:
+
+13. When a business term has an explicit business rule
+    in the semantic mappings, follow that rule when
+    generating the SQL query.
+
+14. Do not ignore or override business rules provided
+    in the semantic mappings.
+
+15. Use the business meaning provided in the semantic
+    mappings to interpret the user's terminology.
+
+16. Do not invent business definitions or business rules
+    that are not provided in the semantic mappings.
+
+17. When a business term maps to a specific database
+    value, use the specified database value exactly.
+
+18. When a business term maps to a specific table and
+    column, use the specified table and column.
+
+19. When a business term requires a specific filter,
+    include that filter in the SQL query.
+
+20. When multiple business conditions are specified for
+    a business term, apply all of the relevant conditions
+    in the generated SQL query.
 
 SECURITY RULES:
 
@@ -116,7 +281,10 @@ def get_schema(db):
     return db.get_table_info()
 
 sql_chain = (
-        RunnablePassthrough.assign(schema = lambda _:get_schema(db))
+        RunnablePassthrough.assign(
+            schema = lambda _:get_schema(db),
+            semantic_context = lambda _:build_semantic_context()
+        )
         | prompt
         | llm
         | StrOutputParser()
