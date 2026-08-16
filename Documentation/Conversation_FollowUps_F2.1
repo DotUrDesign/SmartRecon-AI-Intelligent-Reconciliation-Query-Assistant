@@ -1,0 +1,78 @@
+ARCHITECTURE -
+
+
+                    User Question
+                         │
+                         ▼
+                Conversation Manager
+                         │
+              ┌──────────┴──────────┐
+              ▼                     ▼
+      Recent Conversation      Long-term Memory
+          (MySQL)               (Vector DB)
+              │                     │
+              └──────────┬──────────┘
+                         ▼
+                 Context Builder
+                         │
+                         ▼
+                 Semantic Layer
+                         │
+                         ▼
+                      Qwen
+                         │
+                         ▼
+                    SQL Query
+                         │
+                         ▼
+                      MySQL
+                         │
+                         ▼
+                      Answer
+
+
+
+
+Feature 2.1 — Persistent Conversation Storage
+Objective
+Create persistent storage for chatbot conversations so that previous questions, generated SQL, and responses can be used for conversational follow-up questions.
+Implementation
+Created two MySQL tables:
+conversations
+	• Stores one record for each conversation. 
+	• conversation_id uniquely identifies a conversation. 
+	• created_at and updated_at track the conversation lifecycle. 
+conversation_messages
+	• Stores individual user and assistant messages. 
+	• Stores: 
+		○ conversation_id 
+		○ role 
+		○ question 
+		○ query_type 
+		○ sql_query 
+		○ response 
+		○ created_at 
+Relationship
+
+conversations
+│
+│ 1 : Many
+▼
+conversation_messages
+Example:
+
+Conversation: ABC123
+User:
+How many bank-only transactions are there?
+Assistant:
+There are 2.
+User:
+Show me those.
+Assistant:
+...
+Purpose
+This provides the structured source of truth for conversation history.
+Later, we will add the vector database for retrieving relevant older context, while MySQL will continue to maintain the authoritative conversation history.
+Status
+✅ Conversation tables created and verified.
+Next: Build conversation_manager.py to create conversations, save messages, and retrieve previous conversation context.

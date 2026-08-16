@@ -1,0 +1,581 @@
+Feature 2.3 — Conversational Follow-Up Questions
+1. Feature Overview
+
+Feature 2.3 extends the chatbot from a single-question SQL system into a conversation-aware chatbot.
+
+Before this feature, every question was processed independently.
+
+For example:
+
+User:
+How many bank-only transactions are there?
+
+
+Chatbot:
+There are 2 bank-only transactions.
+
+The chatbot could answer the question, but it did not have a reliable mechanism to understand a subsequent question such as:
+
+Show me those.
+
+The goal of Feature 2.3 was to allow the chatbot to:
+
+Maintain a conversation.
+Remember previous questions and responses.
+Resolve references such as "those", "them", "the same transactions".
+Use previous context while generating SQL.
+Preserve the existing semantic/business-rule layer.
+Return retrieval results in a structured way.
+Support future conversational features at scale.
+2. How Feature 2.3 Was Divided
+
+We implemented the feature through the following logical sections:
+
+2.3.1 — Conversation Management
+2.3.2 — Conversation Message Persistence
+2.3.3 — Conversation Context Retrieval
+2.3.4 — Semantic Context + Conversation Context Integration
+2.3.5 — Conversational Follow-Up SQL Generation
+2.3.6 — Retrieval Result Handling
+2.3.7 — End-to-End Follow-Up Testing
+3. 2.3.1 — Conversation Management
+Problem Statement
+
+The original chatbot did not have a persistent identifier representing a conversation.
+
+Each request was essentially independent:
+
+Question
+   ↓
+SQL
+   ↓
+Answer
+
+There was no reliable way to associate multiple questions with the same conversation.
+
+Approach
+
+We introduced a conversation_id.
+
+The flow became:
+
+User Question
+      ↓
+process_question()
+      ↓
+Create / receive conversation_id
+      ↓
+Process question
+      ↓
+Return conversation_id
+
+If the user starts a new conversation, a new ID is created.
+
+If the user asks a follow-up, the existing conversation_id is passed back.
+
+Modification
+
+process_question() was modified to accept:
+
+def process_question(question, conversation_id=None):
+
+If no ID is supplied:
+
+if conversation_id is None:
+    conversation_id = conversation_manager.create_conversation()
+
+This established the foundation for conversational processing.
+
+4. 2.3.2 — Conversation Message Persistence
+Problem Statement
+
+Having a conversation ID alone is not enough.
+
+The chatbot also needs to remember what happened inside that conversation.
+
+For example:
+
+Conversation ID: ABC123
+
+
+USER:
+How many bank-only transactions are there?
+
+
+ASSISTANT:
+There are 2 bank-only transactions.
+
+This information must be stored so that the next question can use it.
+
+Approach
+
+We introduced a ConversationManager responsible for storing and retrieving conversation messages.
+
+Messages were stored with information such as:
+
+message_id
+conversation_id
+role
+question
+query_type
+sql_query
+response
+created_at
+Modification
+
+For every question, process_question() now stores the user message:
+
+conversation_manager.add_message(
+    conversation_id=conversation_id,
+    role="USER",
+    question=question
+)
+
+After processing the question, the assistant response is also stored:
+
+conversation_manager.add_message(
+    conversation_id=conversation_id,
+    role="ASSISTANT",
+    query_type=query_type,
+    sql_query=sql_query,
+    response=final_answer
+)
+
+Therefore, the conversation database now contains both sides of the interaction.
+
+5. 2.3.3 — Conversation Context Retrieval
+Problem Statement
+
+Storing conversation messages is not enough.
+
+The SQL-generating LLM must actually receive the previous conversation context.
+
+For example:
+
+Previous:
+How many bank-only transactions are there?
+
+
+Current:
+Show me those.
+
+The model needs to understand that:
+
+"those" = bank-only transactions
+Approach
+
+We created build_conversation_context().
+
+Its responsibility is to retrieve the relevant previous messages for a conversation and convert them into context that can be provided to the SQL chain.
+
+The logical flow became:
+
+conversation_id
+      ↓
+ConversationManager
+      ↓
+Retrieve previous messages
+      ↓
+Build conversation context
+      ↓
+Provide context to SQL chain
+Validation
+
+We tested the context retrieval independently.
+
+The output showed:
+
+Conversation Context:
+Assistant: There are 2 bank-only transactions.
+User: How many bank-only transactions are there?
+
+This confirmed that the conversation history was being retrieved successfully.
+
+6. 2.3.4 — Semantic Context + Conversation Context Integration
+Problem Statement
+
+The chatbot already had a semantic/business terminology layer.
+
+For example:
+
+BANK_ONLY
+    ↓
+reconciliation_matches.match_status
+
+However, conversational context introduced another source of information.
+
+The SQL generation process now needed to understand both:
+
+Business meaning
++
+Previous conversation
++
+Current question
+Approach
+
+The SQL generation pipeline was expanded conceptually to:
+
+Database Schema
+        +
+Business Semantic Context
+        +
+Conversation Context
+        +
+Current User Question
+        ↓
+       Qwen
+        ↓
+      SQL
+
+This was important because conversation context should not replace the semantic layer.
+
+Both are required.
+
+Semantic context answers:
+
+What does this business terminology mean?
+
+Conversation context answers:
+
+What is the user referring to from the previous conversation?
+
+7. 2.3.5 — Strengthening the Semantic Layer
+
+During testing, we discovered an important problem.
+
+The chatbot correctly understood:
+
+"those"
+   ↓
+BANK_ONLY
+
+but initially generated incorrect relationship mappings such as:
+
+bm.bank_transaction_id
+
+instead of:
+
+bm.bank_txn_id
+
+It also generated:
+
+bt.transaction_id
+
+instead of:
+
+bt.bank_txn_id
+Problem
+
+The semantic layer knew the business meaning of BANK_ONLY, but it did not explicitly describe all the database relationships required to retrieve the underlying transaction.
+
+Approach
+
+We extended BUSINESS_TERMINOLOGY with relationship semantics.
+
+Important mappings included:
+
+reconciliation_matches.bank_txn_id
+        ↓
+bank_transactions.bank_txn_id
+
+and:
+
+reconciliation_matches.ledger_txn_id
+        ↓
+ledger_transactions.ledger_txn_id
+
+We also added relationships for:
+
+bank_accounts → clients
+reconciliation_matches → bank_accounts
+Important Design Decision
+
+We deliberately kept:
+
+Reconciliation Status
+
+separate from:
+
+Reconciliation Relationships
+
+This avoids duplicating database relationship logic inside every status definition.
+
+The semantic layer therefore became more structured:
+
+BUSINESS_TERMINOLOGY
+│
+├── Reconciliation Status
+├── Transaction Terms
+├── Business Entities
+├── Amount Terms
+├── Reconciliation Terms
+├── Configuration Terms
+├── Aggregation Terms
+├── Date Terms
+└── Reconciliation Relationships
+8. 2.3.6 — Retrieval Result Handling
+Problem Statement
+
+During the first complete follow-up test, SQL generation was correct, but the retrieval layer failed with:
+
+ValueError: malformed node or string
+<ast.Call object>
+
+The issue came from:
+
+ast.literal_eval(results)
+
+in retrieval_handler.py.
+
+Root Cause
+
+db.run() was returning a string representation of database results.
+
+For example:
+
+"[{'bank_txn_id': 1,
+  'transaction_date': datetime.date(2026, 8, 1),
+  'value_date': datetime.date(2026, 8, 1)}]"
+
+The problem was that:
+
+ast.literal_eval()
+
+cannot evaluate:
+
+datetime.date(2026, 8, 1)
+
+because it is a function call rather than a literal.
+
+Approach
+
+Instead of trying to reconstruct database objects using ast.literal_eval(), we changed execute_sql() to use the underlying SQLAlchemy engine directly.
+
+The result became an actual Python structure:
+
+[
+    {
+        "bank_txn_id": 1,
+        "transaction_date": datetime.date(2026, 8, 1),
+        "value_date": datetime.date(2026, 8, 1)
+    }
+]
+
+rather than a string containing that representation.
+
+Modification
+
+execute_sql() was changed to execute SQL through the SQLAlchemy connection and construct:
+
+list[dict]
+
+from the database rows.
+
+As a result, the ast.literal_eval() conversion in retrieval_handler.py was no longer required.
+
+Before
+Database
+   ↓
+String
+   ↓
+ast.literal_eval()
+   ↓
+❌ DATE parsing failure
+After
+Database
+   ↓
+SQLAlchemy
+   ↓
+list[dict]
+   ↓
+Retrieval Handler
+   ↓
+✅
+
+This also makes the retrieval layer cleaner and more reliable for future date/datetime fields.
+
+9. 2.3.7 — Retrieval Response Handling
+Problem Statement
+
+After the retrieval query successfully executed, the response contained:
+
+final_answer = None
+
+This was because the retrieval branch explicitly contained:
+
+final_answer = None
+Approach
+
+We kept retrieval data separate from the natural-language response.
+
+The structure became:
+
+final_answer
+    ↓
+Human-readable result summary
+
+
+results
+    ↓
+Actual database records + pagination metadata
+
+For example:
+
+final_answer:
+2 records found.
+
+
+results:
+{
+    results: [...],
+    total_count: 2,
+    page_number: 1,
+    page_size: 50,
+    ...
+}
+
+This is useful for a future frontend because the UI can display the actual rows while the chatbot can provide a concise textual response.
+
+10. End-to-End Test
+
+The final test was:
+
+Question 1
+How many bank-only transactions are there?
+
+Result:
+
+The database result shows that there are 2 bank-only transactions.
+
+A conversation ID was generated and the interaction was stored.
+
+Question 2
+Show me those.
+
+The chatbot correctly interpreted:
+
+"those"
+   ↓
+bank-only transactions
+
+and generated:
+
+SELECT 
+    b.bank_txn_id,
+    b.transaction_type,
+    b.amount,
+    b.transaction_date,
+    b.value_date
+FROM 
+    reconciliation_matches r
+JOIN 
+    bank_transactions b ON r.bank_txn_id = b.bank_txn_id
+WHERE 
+    r.match_status = 'BANK_ONLY'
+ORDER BY 
+    b.transaction_date DESC;
+
+The query executed successfully and returned:
+
+2 records found.
+11. Final Architecture After Feature 2.3
+
+The chatbot flow is now:
+
+                         USER
+                           │
+                           ▼
+                  process_question()
+                           │
+                           ▼
+                    conversation_id
+                           │
+                           ▼
+                  Save USER message
+                           │
+                           ▼
+              ┌─────────────────────────┐
+              │     SQL Generation      │
+              │                         │
+              │ Schema                  │
+              │ Semantic Context        │
+              │ Conversation Context    │
+              │ Current Question        │
+              └────────────┬────────────┘
+                           │
+                           ▼
+                         Qwen
+                           │
+                           ▼
+                     Generated SQL
+                           │
+                           ▼
+                     SQL Validation
+                           │
+                ┌──────────┴──────────┐
+                │                     │
+           ANALYSIS               RETRIEVAL
+                │                     │
+                ▼                     ▼
+          execute_sql()          get_page()
+                │                     │
+                ▼                     ▼
+       Generate answer          Structured results
+                │                     │
+                └──────────┬──────────┘
+                           ▼
+                  Save ASSISTANT message
+                           │
+                           ▼
+                     Return response
+12. Problems Encountered and Resolved
+Problem	Resolution
+No persistent conversation identity	Added conversation_id
+Previous messages not stored	Added conversation message persistence
+Previous context unavailable to LLM	Added conversation context builder
+BANK_ONLY mapped to wrong column	Strengthened semantic status mapping
+Incorrect transaction JOIN columns	Added reconciliation relationship semantics
+Unnecessary ledger JOIN for bank-only retrieval	Improved relationship/business interpretation
+ast.literal_eval() failed on datetime.date	Changed SQL execution to return structured rows
+Retrieval final_answer was None	Added deterministic retrieval summary
+Duplicate reconciliation_relationships definition	Removed duplicate definition
+13. Final Outcome
+
+Feature 2.3 successfully transformed the chatbot from a stateless SQL question-answering system into a conversation-aware SQL chatbot.
+
+The chatbot can now use previous interactions to resolve follow-up references.
+
+For example:
+
+User:
+How many bank-only transactions are there?
+
+
+Assistant:
+There are 2 bank-only transactions.
+
+
+User:
+Show me those.
+
+
+Assistant:
+2 records found.
+
+The important architectural achievement is that the chatbot does not rely only on conversation history. It combines:
+
+Database Schema
++
+Business Semantic Layer
++
+Conversation Context
++
+Current Question
+
+to generate the SQL.
+
+This provides a stronger foundation for the next conversational features and for eventually scaling the application.
+
+Feature 2.3 Status
+
+🟢 Core implementation completed and end-to-end follow-up test passed.

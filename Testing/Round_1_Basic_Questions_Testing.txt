@@ -1,0 +1,132 @@
+1. How many bank-only transactions are there?
+Query:
+SELECT COUNT(*) AS total_bank_only_transactions
+FROM reconciliation_matches
+WHERE reconciliation_matches.match_status = 'BANK_ONLY';
+
+Correct or Wrong? CORRECT
+
+
+2. What is the total amount of all bank-only transactions?
+Query:
+SELECT SUM(bank_transactions.amount) AS total_amount
+FROM reconciliation_matches
+JOIN bank_transactions ON reconciliation_matches.bank_txn_id = bank_transactions.bank_txn_id
+WHERE reconciliation_matches.match_status = 'BANK_ONLY';
+
+Correct or Wrong? CORRECT
+
+
+3. Show me all debit bank transactions above ₹50,000.
+Query:
+SELECT bank_transactions.bank_txn_id, bank_transactions.transaction_date, bank_transactions.value_date, bank_transactions.amount
+FROM bank_transactions
+WHERE bank_transactions.transaction_type = 'DEBIT'
+AND bank_transactions.amount > 50000;
+
+Correct or Wrong? CORRECT
+
+
+4. Show me all credit bank transactions below ₹10,000 from August 2026.
+Query:
+SELECT bank_transactions.bank_txn_id, bank_transactions.amount, bank_transactions.transaction_date, bank_transactions.value_date
+FROM bank_transactions
+WHERE bank_transactions.transaction_type = 'CREDIT'
+  AND bank_transactions.amount < 10000
+  AND DATE_FORMAT(bank_transactions.transaction_date, '%Y-%m') = '2026-08';
+
+Correct or Wrong? CORRECT
+
+
+5. Which client has the most bank-only transactions?
+Query:
+SELECT clients.client_id, clients.client_name, COUNT(*) AS transaction_count
+FROM reconciliation_matches
+JOIN bank_accounts ON reconciliation_matches.account_id = bank_accounts.account_id
+JOIN clients ON bank_accounts.client_id = clients.client_id
+WHERE reconciliation_matches.match_status = 'BANK_ONLY'
+GROUP BY clients.client_id, clients.client_name
+ORDER BY transaction_count DESC
+LIMIT 1;
+
+Correct or Wrong? CORRECT
+
+
+6. Which bank account has the highest total mismatch amount?
+Query:
+SELECT bank_accounts.account_id,
+       SUM(reconciliation_matches.difference_amount) AS total_mismatch_amount
+FROM reconciliation_matches
+JOIN bank_accounts ON reconciliation_matches.account_id = bank_accounts.account_id
+WHERE reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+GROUP BY bank_accounts.account_id
+ORDER BY total_mismatch_amount DESC;
+
+Correct or Wrong? CORRECT
+
+
+7. Where are we seeing the biggest reconciliation problems in terms of money?
+Query:
+SELECT reconciliation_matches.account_id,
+       SUM(reconciliation_matches.difference_amount) AS total_mismatch_amount
+FROM reconciliation_matches
+WHERE reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+GROUP BY reconciliation_matches.account_id
+ORDER BY total_mismatch_amount DESC
+LIMIT 1;
+
+Correct or Wrong? CORRECT
+
+
+8. Which bank account has the highest mismatch amount?
+Query:
+SELECT bank_accounts.account_id,
+       SUM(reconciliation_matches.difference_amount) AS total_mismatch_amount
+FROM reconciliation_matches
+JOIN bank_accounts ON reconciliation_matches.account_id = bank_accounts.account_id
+WHERE reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+GROUP BY reconciliation_matches.account_id
+ORDER BY total_mismatch_amount DESC
+LIMIT 1;
+
+Correct or Wrong? CORRECT
+
+
+9. How many amount mismatches occurred in August 2026?
+Query:
+SELECT COUNT(*) AS amount_mismatch_count
+FROM reconciliation_matches
+WHERE match_status = 'AMOUNT_MISMATCH'
+AND reconciliation_date BETWEEN '2026-08-01' AND '2026-08-31';
+
+Correct or Wrong? CORRECT
+
+
+10. Which clients are experiencing the most reconciliation issues?
+Query:
+SELECT clients.client_id, clients.client_name,
+       SUM(reconciliation_matches.difference_amount) AS total_mismatch_amount
+FROM reconciliation_matches
+JOIN bank_accounts ON reconciliation_matches.account_id = bank_accounts.account_id
+JOIN clients ON bank_accounts.client_id = clients.client_id
+WHERE reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+GROUP BY clients.client_id, clients.client_name
+ORDER BY total_mismatch_amount DESC
+LIMIT 1;
+
+Correct or Wrong? WRONG
+
+
+11. Where are we bleeding the most money due to reconciliation differences?
+Query:
+SELECT clients.client_name,
+       SUM(reconciliation_matches.difference_amount) AS total_mismatch_amount
+FROM reconciliation_matches
+JOIN bank_accounts ON reconciliation_matches.account_id = bank_accounts.account_id
+JOIN clients ON bank_accounts.client_id = clients.client_id
+WHERE reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
+GROUP BY clients.client_name
+ORDER BY total_mismatch_amount DESC
+LIMIT 1;
+
+Correct or Wrong? CORRECT

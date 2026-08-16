@@ -1,0 +1,63 @@
+ARCHITECTURE -
+
+
+                    User Question
+                         │
+                         ▼
+                Conversation Manager
+                         │
+              ┌──────────┴──────────┐
+              ▼                     ▼
+      Recent Conversation      Long-term Memory
+          (MySQL)               (Vector DB)
+              │                     │
+              └──────────┬──────────┘
+                         ▼
+                 Context Builder
+                         │
+                         ▼
+                 Semantic Layer
+                         │
+                         ▼
+                      Qwen
+                         │
+                         ▼
+                    SQL Query
+                         │
+                         ▼
+                      MySQL
+                         │
+                         ▼
+                      Answer
+
+
+
+
+Feature 2.2 - Conversation Manager
+Conversation Manager
+Implemented ConversationManager to provide persistent conversation management using MySQL.
+Responsibilities:
+	• Create unique conversations using UUID. 
+	• Store user and assistant messages. 
+	• Store question, query type, generated SQL and response. 
+	• Retrieve recent conversation messages. 
+	• Delete/clear conversations. 
+Architecture
+
+ConversationManager
+│
+├── create_conversation()
+├── add_message()
+├── get_recent_messages()
+└── clear_conversation()
+│
+▼
+MySQL
+Testing
+All core operations were successfully tested:
+
+Create conversation     ✅
+Store messages          ✅
+Retrieve messages       ✅
+Clear conversation      ✅
+Status: Feature 2.2 Complete ✅
