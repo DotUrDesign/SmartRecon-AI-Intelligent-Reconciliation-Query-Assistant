@@ -30,6 +30,7 @@ export interface ChatResponse {
   validation_message: string;
   results?: RetrievalResult;
   final_answer: string;
+  conversation_id?: string;
 }
 
 const retrievalRows: RetrievalRow[] = [
@@ -53,12 +54,15 @@ const mockResponse = (question: string): ChatResponse => {
   };
 };
 
-export async function processQuestion(question: string): Promise<ChatResponse> {
+export async function processQuestion(question: string, conversationId?: string): Promise<ChatResponse> {
   try {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        question,
+        conversation_id: conversationId
+      }),
     });
     if (response.ok) return (await response.json()) as ChatResponse;
   } catch {

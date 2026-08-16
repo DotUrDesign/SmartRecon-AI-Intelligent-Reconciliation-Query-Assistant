@@ -22,11 +22,17 @@ def get_total_count(db, sql_query):
 
         result = execute_sql(db, count_query)
 
+        # in case of any error comes in the form of string
+        if isinstance(result, str):
+            raise RuntimeError(result)
+
         if not result:
             return 0
-        
-        if isinstance(result, str):
-            result = ast.literal_eval(result)
+
+        # this block of code is no longer needed as inthe execute_sql method itself, we are converting the result set into
+        # python dictionary.
+        # if isinstance(result, str):
+        #     result = ast.literal_eval(result)
 
         return int(result[0]["total_count"])
 
@@ -70,8 +76,10 @@ def get_page(db, sql_query, page_number=1, page_size=DEFAULT_PAGE_SIZE):
 
         results = execute_sql(db, paginated_query)
 
-        if isinstance(results, str):
-            results = ast.literal_eval(results)
+        # this block of code is no longer needed as inthe execute_sql method itself, we are converting the result set into
+        # python dictionary.
+        # if isinstance(results, str):
+        #     results = ast.literal_eval(results)
 
         total_count = get_total_count(db, sql_query)
 

@@ -52,6 +52,7 @@ from sql_executor import execute_sql
 from sql_validator import validate_sql
 from retrieval_handler import get_page
 from semantic_layer.terminology import BUSINESS_TERMINOLOGY
+from conversation.conversation_manager import ConversationManager
 
 from llm import llm
 
@@ -75,104 +76,11 @@ mysql_uri = (
 # Database Connection 
 db = SQLDatabase.from_uri(mysql_uri, sample_rows_in_table_info = 2)
 
+# Conversation Manager
+conversation_manager = ConversationManager(db._engine)
+
 
 # Adding the build_semantic_context() method
-# def build_semantic_context():
-#     return """
-# BUSINESS TERMINOLOGY AND SEMANTIC MAPPINGS:
-
-# RECONCILIATION STATUS:
-
-# - Matched:
-#   reconciliation_matches.match_status = 'MATCHED'
-#   Meaning: Bank and ledger transactions were successfully reconciled.
-
-# - Bank-only:
-#   reconciliation_matches.match_status = 'BANK_ONLY'
-#   Meaning: Transaction exists on the bank side but does not have a matching ledger transaction.
-
-# - Ledger-only:
-#   reconciliation_matches.match_status = 'LEDGER_ONLY'
-#   Meaning: Transaction exists on the ledger side but does not have a matching bank transaction.
-
-# - Amount mismatch:
-#   reconciliation_matches.match_status = 'AMOUNT_MISMATCH'
-#   Meaning: Bank and ledger transactions are matched but their amounts are different.
-
-# - Date mismatch:
-#   reconciliation_matches.match_status = 'DATE_MISMATCH'
-#   Meaning: Bank and ledger transactions are matched but their transaction dates are different.
-
-
-# TRANSACTION TERMINOLOGY:
-
-# - Bank transaction:
-#   Table: bank_transactions
-
-# - Ledger transaction:
-#   Table: ledger_transactions
-
-# - Credit:
-#   bank_transactions.transaction_type = 'CREDIT'
-#   ledger_transactions.debit_credit = 'CREDIT'
-
-# - Debit:
-#   bank_transactions.transaction_type = 'DEBIT'
-#   ledger_transactions.debit_credit = 'DEBIT'
-
-# - Transaction amount:
-#   bank_transactions.amount
-#   ledger_transactions.amount
-
-
-# BUSINESS ENTITIES:
-
-# - Client:
-#   Table: clients
-#   Key: client_id
-#   Name: client_name
-
-# - Bank account:
-#   Table: bank_accounts
-#   Key: account_id
-#   Client relationship: bank_accounts.client_id = clients.client_id
-
-# - Bank:
-#   Table: bank_accounts
-#   Column: bank_name
-
-# - Branch:
-#   Table: bank_accounts
-#   Column: branch_name
-
-
-# RECONCILIATION TERMS:
-
-# - Mismatch amount:
-#   reconciliation_matches.difference_amount
-
-# - Matched amount:
-#   reconciliation_matches.matched_amount
-
-# - Reconciliation date:
-#   reconciliation_matches.reconciliation_date
-
-# - Match type:
-#   reconciliation_matches.match_type
-
-
-# CONFIGURATION TERMS:
-
-# - Reconciliation type:
-#   reconciliation_config.recon_type
-
-# - Reconciliation frequency:
-#   reconciliation_config.recon_frequency
-
-# - Tolerance amount:
-#   reconciliation_config.tolerance_amount
-# """
-
 def build_semantic_context():
     context = []
 
@@ -208,6 +116,33 @@ def build_semantic_context():
 
 
 
+# Building the conversation context 
+def build_conversation_context(conversation_id, limit=10):
+    messages = conversation_manager.get_recent_messages(
+        conversation_id, 
+        limit
+    )
+
+    messages.sort(key=lambda message: message["message_id"])
+
+    context = []
+
+    for message in messages:
+
+        if message['role'] == 'USER':
+            context.append(
+                f"User: {message['question']}"
+            )
+
+        elif message['role'] == 'ASSISTANT':
+            context.append(
+                f"Assistant: {message['response']}"
+            )
+
+    return "\n".join(context)
+
+
+
 # Sql prompt generation 
 prompt = PromptTemplate.from_template("""
 You are an expert MySQL SQL developer working with
@@ -227,82 +162,99 @@ Business terminology and semantic mappings:
 Rules:
 
 1. Generate ONLY the SQL query.
-2. Do not include markdown formatting.
+2. Do not include markdown formatting or explanations.
 3. Use only tables and columns available in the schema.
 4. Use proper MySQL syntax.
-5. For reconciliation questions, use the appropriate
-   tables and relationships.
-6. Do not invent table names or column names.
-7. Use JOINs when information is spread across tables.
-8. Return only the columns required to answer the question.
-9. For count questions, use COUNT().
-10. For total questions, use SUM().
-11. Use appropriate WHERE, GROUP BY, ORDER BY,
+5. Do not invent table names, columns, database values,
+   or business definitions.
+6. Follow the business terminology and semantic mappings
+   provided above.
+7. When a business term has an explicit business rule,
+   follow that rule exactly.
+8. When a business term maps to a specific table,
+   column, or database value, use that mapping.
+9. Use JOINs only when required to answer the user's
+   question or when required by the provided relationships.
+10. Return only the columns required to answer the question.
+11. For count questions, use COUNT().
+12. For total or sum questions, use SUM().
+13. Use appropriate WHERE, GROUP BY, ORDER BY,
     and JOIN clauses.
-12. Limit results when the user explicitly asks for
+14. Limit results when the user explicitly asks for
     top, highest, lowest, or similar rankings.
 
-BUSINESS SEMANTIC RULES:
+MULTI-CONDITION RULES:
 
-13. When a business term has an explicit business rule
-    in the semantic mappings, follow that rule when
-    generating the SQL query.
+15. Identify ALL explicit conditions in the user's question
+    before generating the SQL query.
+16. Apply all relevant semantic mappings together.
+17. Do not replace one semantic condition with another.
+18. Preserve every explicitly stated condition from
+    the user's question.
+19. When multiple conditions apply, combine them using
+    the appropriate SQL AND/OR logic.
+20. When the user specifies a numeric condition such as
+    above, below, greater than, less than, at least,
+    or at most, preserve the condition using the
+    appropriate SQL comparison operator.
+21. When the user specifies a date, month, year,
+    or date range, apply the corresponding date filter
+    to the appropriate date column.
+22. Before generating the final SQL query, verify that
+    every explicit business condition from the user's
+    question is represented in the SQL query.
 
-14. Do not ignore or override business rules provided
-    in the semantic mappings.
+TRANSACTION-SPECIFIC RULES:
 
-15. Use the business meaning provided in the semantic
-    mappings to interpret the user's terminology.
+23. When the user specifies DEBIT or CREDIT for a
+    bank transaction, use:
+    bank_transactions.transaction_type
 
-16. Do not invent business definitions or business rules
-    that are not provided in the semantic mappings.
+24. When the user specifies DEBIT or CREDIT for a
+    ledger transaction, use:
+    ledger_transactions.debit_credit
 
-17. When a business term maps to a specific database
-    value, use the specified database value exactly.
+25. NEVER use ledger_transactions.debit_credit for
+    a bank transaction.
 
-18. When a business term maps to a specific table and
-    column, use the specified table and column.
+26. NEVER use bank_transactions.transaction_type for
+    a ledger transaction.
 
-19. When a business term requires a specific filter,
-    include that filter in the SQL query.
+27. When the user explicitly refers to a bank transaction,
+    use bank_transactions for the transaction data.
 
-20. When multiple business terms or conditions appear
-    in the same user question, identify and apply ALL
-    relevant semantic mappings together.
+28. When the user explicitly refers to a ledger transaction,
+    use ledger_transactions for the transaction data.
 
-21. Do not replace one semantic condition with another.
-    Preserve every explicitly stated condition from the
-    user's question.
+RECONCILIATION RULE:
 
-22. When multiple conditions apply to the same query,
-    combine them using the appropriate SQL AND/OR logic.
+29. Reconciliation statuses, transaction types,
+    transaction dates, amounts, and other business
+    concepts must be interpreted according to the
+    provided semantic mappings. Do not substitute one
+    business concept for another.
 
-23. When the user specifies a numeric condition such as
-    above, below, greater than, less than, at least, or
-    at most, preserve the condition using the appropriate
-    SQL comparison operator and do not omit the condition.
-
-24. When the user specifies a date, month, year, or date
-    range, apply the corresponding date filter to the
-    appropriate date column.
-
-25. Before generating the final SQL query, verify that
-    every explicit business condition in the user's
-    question has been represented in the SQL query.
+30. When retrieving reconciliation records, follow the
+    relationships and retrieval rules defined in the
+    semantic mappings.
 
 SECURITY RULES:
 
-13. NEVER generate INSERT statements.
-14. NEVER generate UPDATE statements.
-15. NEVER generate DELETE statements.
-16. NEVER generate DROP statements.
-17. NEVER generate ALTER statements.
-18. NEVER generate TRUNCATE statements.
-19. NEVER generate CREATE statements.
-20. NEVER generate GRANT or REVOKE statements.
-21. Generate only read-only SELECT queries.
-22. Do not generate multiple SQL statements.
-23. Do not use SQL commands that modify the database.
+31. NEVER generate INSERT statements.
+32. NEVER generate UPDATE statements.
+33. NEVER generate DELETE statements.
+34. NEVER generate DROP statements.
+35. NEVER generate ALTER statements.
+36. NEVER generate TRUNCATE statements.
+37. NEVER generate CREATE statements.
+38. NEVER generate GRANT or REVOKE statements.
+39. Generate only read-only SELECT queries.
+40. Do not generate multiple SQL statements.
+41. Do not use SQL commands that modify the database.
+
+Previous conversation:
+
+{conversation_context}
 
 User question:
 
@@ -318,7 +270,8 @@ def get_schema(db):
 sql_chain = (
         RunnablePassthrough.assign(
             schema = lambda _:get_schema(db),
-            semantic_context = lambda _:build_semantic_context()
+            semantic_context = lambda _:build_semantic_context(),
+            conversation_context = lambda x:build_conversation_context(x["conversation_id"])
         )
         | prompt
         | llm
@@ -328,14 +281,29 @@ sql_chain = (
 
 # Main application function
 
-def process_question(question):
+def process_question(question, conversation_id=None):
+
+    # fetch the conversation_id
+    if conversation_id is None:
+        conversation_id = conversation_manager.create_conversation()
+
+    print(f"\n[DEBUG] Conversation ID: {conversation_id}")
+    print(f"[DEBUG] Question: {question}")
 
     # classification 
     query_type = classify_query(question)
 
+    # save the conversation into the db - 1st time: saving the user question
+    conversation_manager.add_message(
+        conversation_id = conversation_id,
+        role = "USER",
+        question = question
+    )
+
     # Generate SQL
     sql_query = sql_chain.invoke({
-        "question" : question
+        "question" : question,
+        "conversation_id": conversation_id
     })
 
     # Validate SQL query coming from LLM 
@@ -345,6 +313,7 @@ def process_question(question):
     if not is_valid: 
         return {
             "success": False,
+            "conversation_id": conversation_id,
             "question": question,
             "query_type": query_type,
             "sql_query": sql_query,
@@ -365,7 +334,11 @@ def process_question(question):
 
         results = get_page(db, sql_query, page_number=1,page_size=50)
 
-        final_answer = None
+        final_answer = (
+            f"{results['total_count']} records found."
+            if results['total_count'] > 0
+            else "No records found."
+        )
 
     else:
 
@@ -379,9 +352,20 @@ def process_question(question):
                             results
                         )
 
+
+    # save the conversation into the db - 2nd time: saving the AI response to the user's question
+    conversation_manager.add_message(
+        conversation_id=conversation_id,
+        role="ASSISTANT",
+        query_type=query_type,
+        sql_query=sql_query,
+        response=final_answer
+    )
+
     # Returning everything to the application 
     return {
         "success": True,
+        "conversation_id": conversation_id,
         "question": question,
         "query_type": query_type,
         "sql_query": sql_query,

@@ -15,6 +15,7 @@ app.add_middleware(
 
 class ChatRequest(BaseModel):
     question : str
+    conversation_id : str | None = None
 
 @app.get("/health")
 def health_check():
@@ -25,4 +26,4 @@ def health_check():
 
 @app.post("/api/chat")
 def chat(request: ChatRequest):
-    return process_question(request.question)
+    return process_question(request.question, request.conversation_id)

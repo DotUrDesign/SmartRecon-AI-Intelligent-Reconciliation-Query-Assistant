@@ -1,0 +1,130 @@
+For Feature 2.3, I recommend documenting it as an implementation story rather than just listing code changes.
+
+The structure we'll use
+Feature 2.3 — Conversational Context Integration
+1. Feature Overview
+
+Briefly explain what Feature 2.3 is trying to achieve and why it is needed.
+
+2. How the Feature Was Divided
+
+For example:
+
+2.3.1 — Conversation ID Integration
+2.3.2 — Conversation Message Persistence
+2.3.3 — Conversation Context Builder
+2.3.4 — LLM Context Integration
+2.3.5 — Follow-up Question Testing
+
+We'll use the actual sections we completed, rather than inventing sections that we didn't implement.
+
+3. Problem Statement for Each Section
+
+For every subsection:
+
+2.3.1 — Conversation ID Integration
+
+Problem:
+The chatbot treated every request independently and had no identifier connecting multiple questions to the same conversation.
+
+Goal:
+Introduce a persistent conversation_id that identifies a conversation across multiple requests.
+
+4. Approach
+
+Explain how we solved the problem, conceptually.
+
+For example:
+
+User Question
+      ↓
+process_question()
+      ↓
+Create / receive conversation_id
+      ↓
+Process question
+      ↓
+Return conversation_id
+
+This is useful for your future self because you'll understand why the code exists, not just what the code does.
+
+5. Code/Application Modifications
+
+Then document exactly what we changed.
+
+For example:
+
+Added ConversationManager.
+Modified process_question().
+Added conversation_id parameter.
+Added conversation ID to the response.
+Added MySQL conversation tables.
+Added message persistence.
+Added build_conversation_context().
+Modified SQL prompt to include previous context.
+6. Testing & Validation
+
+This is particularly important for our project.
+
+For each section, we'll record:
+
+Test performed
+Expected behavior
+Actual behavior
+Result
+
+And importantly, we'll document problems we encountered and how we fixed them.
+
+For example, during this feature we already encountered:
+
+Incorrect UUID generation.
+Incorrect table name.
+Conversation message ordering issue.
+SQL regression after adding conversation context.
+Semantic mapping needing explicit table/column information.
+
+Those are valuable implementation details and should absolutely be documented.
+
+7. Final Architecture
+
+At the end of Feature 2.3, we'll include the final flow:
+
+User
+ ↓
+Conversation ID
+ ↓
+Conversation Manager
+ ↓
+Previous Context
+ ↓
+Semantic Layer
+ ↓
+Qwen
+ ↓
+SQL Validation
+ ↓
+Database
+ ↓
+Response
+ ↓
+Conversation History
+
+This gives you a big-picture understanding after all the detailed sections.
+
+8. Final Outcome
+
+Something like:
+
+After completing Feature 2.3, the chatbot was enhanced from a stateless question-answering system into a conversation-aware system capable of retaining previous interactions and providing relevant conversation context to the LLM for follow-up question resolution.
+
+We'll write this after we've actually finished and tested 2.3, so the documentation reflects what we truly implemented.
+
+And yes — I agree with your decision
+
+Don't make the documentation now.
+
+We'll finish Feature 2.3 completely, including testing and any fixes. Then when you say:
+
+"Create the documentation for Feature 2.3"
+
+I'll prepare the complete document in this structure, with enough detail for future reference + interview explanation + project documentation, without unnecessarily compressing it.

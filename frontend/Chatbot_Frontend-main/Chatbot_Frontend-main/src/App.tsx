@@ -371,6 +371,7 @@ function App() {
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
 
   const [latest, setLatest] = useState<ChatResponse | undefined>(
     initialConversation[3].response
@@ -401,7 +402,14 @@ function App() {
 
     setLoading(true);
 
-    const response = await processQuestion(question);
+    const response = await processQuestion(
+                        question,
+                        conversationId ?? undefined
+                      );
+
+    if(response.conversation_id) {
+      setConversationId(response.conversation_id)
+    }
 
     setConversation((current) => [
       ...current.slice(0, -1),
@@ -421,6 +429,7 @@ function App() {
   const startNewChat = () => {
     setConversation([]);
     setLatest(undefined);
+    setConversationId(null);
   };
 
   return (
